@@ -1902,7 +1902,7 @@
         <div class="form-group"><label class="form-label">Şirket Adı</label><input type="text" id="ayar-sirket" value="EMON Bilgi İşlem Ürünleri Tic. A.Ş."></div>
         <div class="form-group"><label class="form-label">E-posta</label><input type="email" id="ayar-mail" value="info@emon.com.tr"></div>
         <div class="form-group"><label class="form-label">Telefon</label><input type="text" id="ayar-tel" value="0212 222 33 08"></div>
-        <div class="form-group"><label class="form-label">Adres</label><input type="text" id="ayar-adres" placeholder="Şirket adresi..."></div>
+        <div class="form-group"><label class="form-label">Adres</label><input type="text" id="ayar-adres" placeholder="Boş bırakılırsa: Sun Plaza, Maslak – Sarıyer (merkez)"></div>
         <div class="form-group">
           <label class="form-label" style="display:flex;align-items:center;gap:6px;">📦 Standart Kargo Maliyeti (USD)
             <span style="font-size:11px;color:var(--text3);font-weight:400;">— birim satış hesabında "standart pay" modu için</span>
@@ -2190,7 +2190,7 @@
 
           <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;color:var(--text3);margin:14px 0 10px;">Firma Bilgileri</div>
           <div class="form-group"><label class="form-label">Firma Tam Ünvanı</label><input type="text" id="imza-firma" placeholder="EMON Bilgi İşlem Ürünleri Tic. A.Ş." oninput="imzaOnizlemeGuncelle()"></div>
-          <div class="form-group"><label class="form-label">Adres</label><textarea id="imza-adres" placeholder="Örn: Maslak Mah. Taşyoncası Sok. No:1 Sarıyer / İstanbul" style="min-height:56px;" oninput="imzaOnizlemeGuncelle()"></textarea></div>
+          <div class="form-group"><label class="form-label">Adres</label><textarea id="imza-adres" placeholder="Boş bırakılırsa: Maslak Mah., Bilim Sok., Sun Plaza No: 5/40 Kat: 13, Maslak – Sarıyer / İstanbul" style="min-height:56px;" oninput="imzaOnizlemeGuncelle()"></textarea></div>
           <div class="form-group"><label class="form-label">Web Sitesi</label><input type="text" id="imza-web" placeholder="www.emon.com.tr" oninput="imzaOnizlemeGuncelle()"></div>
 
           <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;color:var(--text3);margin:14px 0 10px;">Logo</div>
@@ -12743,7 +12743,8 @@ function teklifPdfIndir() {
       ${logoUrl ? `<img class="footer-logo" src="${logoUrl}" alt="EMON">` : ''}
       <p>
         <strong>EMON BİLGİ İŞLEM ÜRÜNLERİ TİCARET A.Ş.</strong><br>
-        Perpa Ticaret Merkezi B Blok Kat:11 No:1691 Okmeydanı – Şişli / İSTANBUL<br>
+        Yönetim Merkezi / Fatura: ${firmaMerkezAdres()}<br>
+        Depo / Lojistik (sevkiyat • iade • değişim): ${EMON_ADRES_DEPO}<br>
         Tel: ${AYARLAR.tel||'0212 222 33 08'} &nbsp;|&nbsp; Fax: 0212 222 27 37 &nbsp;|&nbsp; www.emon.com.tr &nbsp;|&nbsp; ${iz.mail||'satis@emon.com.tr'}
       </p>
     </div>
@@ -15931,7 +15932,7 @@ function tahMailImzaHtml(){
   const iz    = AYARLAR.imza || {};
   const logo  = (typeof getEmonLogo==='function' ? getEmonLogo() : '') || iz.logoUrl || '';
   const firma = AYARLAR.sirket || iz.firma || 'EMON Bilgi İşlem Ürünleri Tic. A.Ş.';
-  const adres = AYARLAR.adres  || iz.adres || 'Perpa Ticaret Merkezi B Blok Kat:11 No:1691 Okmeydanı – Şişli / İSTANBUL';
+  const adres = firmaMerkezAdres();
   const tel   = AYARLAR.tel    || iz.tel   || '0212 222 33 08';
   const web   = (AYARLAR.web   || iz.web   || 'www.emon.com.tr').replace(/^https?:\/\//,'');
   const kutu  = (typeof tahsilatGonderenKutu==='function' ? tahsilatGonderenKutu() : '') || 'muhasebe@emon.com.tr';
@@ -17035,7 +17036,7 @@ async function _pdfCiz(doc, t, urunSatirlari, toplamTutar, toplamPara) {
   const m       = MUSTERILER.find(x => x.firma===t.musteri);
   const yetkili = teklifYetkiliBul(t);   // teklifi isteyen kişiye hitaben (yoksa ilk yetkili)
   const iz      = AYARLAR.imza || {};
-  const adres   = 'Perpa Ticaret Merkezi B Blok Kat:11 No:1691 Okmeydani - Sisli / ISTANBUL';
+  const adres   = firmaMerkezAdres();
   const tel     = '0212 222 33 08 / 0212 222 31 69';
   const fax     = '0212 222 27 37';
   const web     = 'www.emon.com.tr';
@@ -17275,10 +17276,11 @@ async function _pdfCiz(doc, t, urunSatirlari, toplamTutar, toplamPara) {
   fr(0,FY,W,16,DMAVI);
   doc.addImage(LOGO_B64,'JPEG',LM,FY+2,28,9,undefined,'FAST');
   sf(BEYAZ,6.5,'bold');
-  doc.text('EMON BİLGİ İŞLEM ÜRÜNLERİ TİCARET A.Ş.',LM+31,FY+6.5);
-  sf([187,222,251],5.5,'normal');
-  doc.text(adres,LM+31,FY+10.5);
-  doc.text('Tel: '+tel+'  Fax: '+fax+'  '+web+'  '+email,LM+31,FY+14.5);
+  doc.text('EMON BİLGİ İŞLEM ÜRÜNLERİ TİCARET A.Ş.',LM+31,FY+4.8);
+  sf([187,222,251],5.2,'normal');
+  doc.text('Merkez: '+adres,LM+31,FY+8.2);
+  doc.text('Depo / Lojistik: '+EMON_ADRES_DEPO,LM+31,FY+11.3);
+  doc.text('Tel: '+tel+'  Fax: '+fax+'  '+web+'  '+email,LM+31,FY+14.4);
 }
 
 
@@ -19216,6 +19218,16 @@ async function outlookMailGonder(toList, subject, bodyText, gorseller) {
 function getEmonLogo() { const el = document.getElementById("emon-logo-data"); return el ? el.src : ""; }
 const EMON_LOGO_B64 = "PLACEHOLDER";
 
+// Firma adresleri — tek kaynak (RFQ/teklif maili imzası, teklif PDF/HTML, tahsilat, mail order).
+// Ayarlar'daki adres alanı doluysa merkez adresi onu kullanır; eski Perpa Kat:11 No:1691
+// adresi kayıtlı kaldıysa bayat sayılır ve yerine yeni merkez adresi gelir.
+const EMON_ADRES_MERKEZ = 'Maslak Mah., Bilim Sok., Sun Plaza No: 5/40 Kat: 13, Maslak – Sarıyer / İstanbul';
+const EMON_ADRES_DEPO   = 'Halil Rıfat Paşa Mah., Perpa Tic. Mrk. B Blok Kat: 10 No: 1764, Şişli / İstanbul';
+function _adresGecerli(a) { a = String(a || '').trim(); return a && !/No\s*:?\s*1691/i.test(a) ? a : ''; }
+function firmaMerkezAdres() {
+  return _adresGecerli(AYARLAR.adres) || _adresGecerli(AYARLAR.imza?.adres) || EMON_ADRES_MERKEZ;
+}
+
 let AYARLAR = {
   sirket: 'EMON Bilgi İşlem Ürünleri Tic. A.Ş.',
   mail: 'info@emon.com.tr',
@@ -19975,7 +19987,7 @@ function imzaMetni() {
   const gsm     = kImza.gsm             || sImza.gsm   || '';
   const email   = aktifKullanici?.email  || sImza.mail  || '';
   const firma   = AYARLAR.sirket         || sImza.firma || 'EMON Bilgi İşlem Ürünleri Tic. A.Ş.';
-  const adres   = AYARLAR.adres          || sImza.adres || 'Perpa Ticaret Merkezi B Blok Kat:11 No:1691 Okmeydanı – Şişli / İSTANBUL';
+  const adres   = firmaMerkezAdres();
   const tel     = AYARLAR.tel            || sImza.tel   || '0212 222 33 08';
   const web     = AYARLAR.web            || sImza.web   || 'www.emon.com.tr';
 
@@ -19992,7 +20004,8 @@ function imzaMetni() {
     firma,
     tel     ? 'Tel  : ' + tel    : '',
     web     ? 'Web  : ' + web    : '',
-    adres   ? 'Adres: ' + adres  : '',
+    adres   ? 'Merkez: ' + adres : '',
+    'Depo  : ' + EMON_ADRES_DEPO,
     '─'.repeat(55),
   ].filter(Boolean);
   return satirlar.join('\n');
@@ -20007,7 +20020,7 @@ function imzaHtml() {
   const gsm     = kImza.gsm             || sImza.gsm   || '';
   const email   = aktifKullanici?.email  || sImza.mail  || '';
   const firma   = AYARLAR.sirket         || sImza.firma || 'EMON Bilgi İşlem Ürünleri Tic. A.Ş.';
-  const adres   = AYARLAR.adres          || sImza.adres || 'Perpa Ticaret Merkezi B Blok Kat:11 No:1691 Okmeydanı – Şişli / İSTANBUL';
+  const adres   = firmaMerkezAdres();
   const tel     = AYARLAR.tel            || sImza.tel   || '0212 222 33 08';
   const web     = AYARLAR.web            || sImza.web   || 'www.emon.com.tr';
   const logoUrl = getEmonLogo() || sImza.logoUrl || '';
@@ -20026,7 +20039,8 @@ function imzaHtml() {
           <div style="font-size:12px;font-weight:700;color:#333;">${firma}</div>
           ${tel    ? `<div style="font-size:11px;color:#555;">📞 ${tel}</div>` : ''}
           ${web    ? `<div style="font-size:11px;"><a href="https://${web}" style="color:#1565C0;">${web}</a></div>` : ''}
-          ${adres  ? `<div style="font-size:11px;color:#777;margin-top:4px;">${adres}</div>` : ''}
+          ${adres  ? `<div style="font-size:11px;color:#777;margin-top:4px;"><b>Merkez:</b> ${adres}</div>` : ''}
+          <div style="font-size:11px;color:#777;"><b>Depo / Lojistik:</b> ${EMON_ADRES_DEPO}</div>
         </td>
       </tr>
     </table>
@@ -27845,7 +27859,7 @@ function moUretDeger(key, ctx) {
     case 'tarih': return ctx.tarih;
     case 'aciklama': return ctx.aciklama;
     case 'firma': return AYARLAR.sirket || 'EMON Bilgi İşlem Ürünleri Tic. A.Ş.';
-    case 'adres': return AYARLAR.adres || 'Perpa Ticaret Merkezi B Blok Kat:11 No:1691 Okmeydanı – Şişli / İSTANBUL';
+    case 'adres': return firmaMerkezAdres();
     case 'tik': return '✓';   // kutu işaretleme — forma birden çok kez konabilir
     default: return '';
   }
