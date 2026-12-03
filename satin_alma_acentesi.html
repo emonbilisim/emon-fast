@@ -10090,6 +10090,7 @@ async function rfqMailGonder() {
     if (!f) continue;
     const hedefMailler = rfqSeciliMailler[firma] || f.mailler;
     if (hedefMailler.length === 0) continue;
+    rfqAliciKaydet(t, firma, hedefMailler, rfqSeciliUrunler[firma]);
 
     const isim = f.kisiler[0] || 'İlgili';
     const talepNo = t.no || '';
@@ -10142,6 +10143,7 @@ async function rfqMailGonder() {
   // Manuel tedarikçilere gönder
   for (const mt of (rfqManuelTedarikciler || [])) {
     const isim = mt.kisi || 'İlgili';
+    if (mt.mail) rfqAliciKaydet(t, mt.firma, [mt.mail], rfqSeciliUrunler[mt.firma]);
     const webLink = mt.web ? `\nWeb Sitesi : ${mt.web}` : '';
     const konu = `[${t.no}] Fiyat Teklifi Talebi — ${t.urun}`;
     const govde = `Sayın ${isim},\n\nAşağıdaki ürünler için en kısa sürede fiyat teklifinizi iletmenizi rica ederiz:\n\n${urunListesi}\n\nTalep No  : ${t.no}\nTermin    : ${t.termin ? tarihFmt(t.termin) : '—'}${webLink}\n\nBirim fiyat (KDV hariç), teslim süresi, ödeme ve geçerlilik bilgilerini eklemenizi rica ederiz.${imzaMetni()}`;
@@ -10154,6 +10156,8 @@ async function rfqMailGonder() {
       basarili++;
     }
   }
+
+  veriKaydet();   // rfqAlicilar / rfqUrunIdx (hatırlatma bunları kullanır) sunucuya yazılsın
 
   // Gönderim sonrası manuel listeyi temizle
   rfqManuelTedarikciler = [];
@@ -10771,6 +10775,35 @@ function renderRfqDurumu() {
   icerik.innerHTML = html;
 }
 
+/* RFQ ALICILARI (2026-12-03): ilk RFQ'da tedarikçinin HANGİ kişilerine gittiği talebe
+   yazılır — hatırlatma yalnız onlara gider. Eskiden hatırlatma firmanın kayıtlı TÜM
+   adreslerine gidiyordu (ilk gönderimde kişi seçimi yapılmış olsa bile). Kalem alt
+   kümesi de aynı şekilde saklanır: tedarikçiye yalnız sorulan kalemler hatırlatılır.
+   t.rfqAlicilar = { firma: [mail,...] }, t.rfqUrunIdx = { firma: [urunIdx,...] } (yoksa hepsi). */
+function rfqAliciKaydet(t, firma, mailler, urunIdxler) {
+  if (!t || !firma) return;
+  const temiz = [...new Set((mailler || []).map(m => String(m || '').trim()).filter(m => m.includes('@')))];
+  if (!temiz.length) return;
+  t.rfqAlicilar = t.rfqAlicilar || {};
+  t.rfqAlicilar[firma] = temiz;
+  t.rfqUrunIdx = t.rfqUrunIdx || {};
+  if (Array.isArray(urunIdxler)) t.rfqUrunIdx[firma] = urunIdxler.slice();
+  else delete t.rfqUrunIdx[firma];
+}
+
+function rfqKisiAdiByMail(firma, mail) {
+  const hedef = String(mail || '').trim().toLowerCase();
+  if (!hedef) return '';
+  for (const r of TEDARIKCILER) {
+    if (!r || r[0] !== firma) continue;
+    if (String(r[4] || '').trim().toLowerCase() === hedef && r[2] && r[2] !== '—') return r[2];
+    for (const k of (Array.isArray(r[7]) ? r[7] : [])) {
+      if (k && String(k.mail || '').trim().toLowerCase() === hedef && k.ad) return k.ad;
+    }
+  }
+  return '';
+}
+
 async function rfqTekrarGonder(firma) {
   const t = aktifTalep(); // kararlı kimlik — tazeleme indeksi kaydırmış olabilir (bkz. rfqMailGonder)
   if (!t) { showToast('⛔ Açık talep bulunamadı — sayfayı yenileyip talebi tekrar açın (RFQ gönderilmedi).'); return; }
@@ -10785,9 +10818,15 @@ async function rfqTekrarGonder(firma) {
   aktifTalepNo = t.no; // kesinleştirme no'yu değiştirmiş olabilir → kararlı kimliği güncelle
   const firmaMap = rfqFirmaMap();
   const f = firmaMap[firma];
-  if (!f || !f.mailler.length) { showToast(firma + ' için mail adresi bulunamadı.'); return; }
+  // Alıcılar: ilk RFQ'nun gittiği kişiler. Kayıt yoksa (bu özellikten önce gönderilmiş
+  // RFQ) eski davranış — firmanın kayıtlı adresleri.
+  const _kayitliAlici = (t.rfqAlicilar && Array.isArray(t.rfqAlicilar[firma])) ? t.rfqAlicilar[firma].filter(Boolean) : [];
+  const alicilar = _kayitliAlici.length ? _kayitliAlici : (f?.mailler || []);
+  if (!alicilar.length) { showToast(firma + ' için mail adresi bulunamadı.'); return; }
 
-  const isim = f.kisiler[0] || 'İlgili';
+  // Hitap: seçili alıcılardan ilkinin kayıtlı kişi adı (yoksa firmanın ilk kişisi)
+  // (rfqFirmaMap'in kisiler/mailler dizileri hizalı DEĞİL → adı satırdan mail ile bul)
+  const isim = rfqKisiAdiByMail(firma, alicilar[0]) || (f && f.kisiler[0]) || 'İlgili';
 
   // Kaçıncı hatırlatma — talep verisinde sayacı tut
   if (!t.rfqHatirlatmaSayac) t.rfqHatirlatmaSayac = {};
@@ -10796,9 +10835,12 @@ async function rfqTekrarGonder(firma) {
   const kacinci = t.rfqHatirlatmaSayac[firma];
   const kacinciStr = kacinci === 1 ? '1. Hatırlatma' : kacinci === 2 ? '2. Hatırlatma' : kacinci + '. Hatırlatma';
 
-  // Ürün listesi
-  const urunler = t.urunler && t.urunler.length > 0
+  // Ürün listesi — ilk RFQ'da bu tedarikçiye yalnız bazı kalemler sorulduysa yalnız onlar
+  const _tumU = t.urunler && t.urunler.length > 0
     ? t.urunler : [{ aciklama: t.urun, adet: t.miktar||1, birim:'Adet', kod:'' }];
+  const _uIdx = t.rfqUrunIdx?.[firma];
+  const _altKume = Array.isArray(_uIdx) ? _tumU.filter((_, i) => _uIdx.includes(i)) : [];
+  const urunler = _altKume.length ? _altKume : _tumU;
   const urunListesi = urunler.map((u,i) =>
     '  ' + (i+1) + '. ' + u.aciklama + (u.kod ? ' (' + u.kod + ')' : '') + ' — ' + u.adet + ' ' + (u.birim||'Adet')
   ).join('\n');
@@ -10851,14 +10893,14 @@ async function rfqTekrarGonder(firma) {
           message: {
             subject,
             body: { contentType: 'HTML', content: mailGovdeLogoInline(htmlBody).content },
-            toRecipients: f.mailler.map(m => ({ emailAddress: { address: m } })),
+            toRecipients: alicilar.map(m => ({ emailAddress: { address: m } })),
             attachments: mailGovdeLogoInline(htmlBody).ekler
           },
           saveToSentItems: true
         })
       });
       showToast((resp.ok || resp.status === 202)
-        ? '✅ ' + kacinciStr + ' gönderildi!'
+        ? '✅ ' + kacinciStr + ' gönderildi → ' + alicilar.join(', ')
         : '⛔ Mail GÖNDERİLEMEDİ (Graph ' + resp.status + ') — tekrar deneyin.');
     } catch(e) { showToast('Hata: ' + e.message); }
   } else {
@@ -10867,7 +10909,7 @@ async function rfqTekrarGonder(firma) {
       + (t.termin ? '\n\nTermin: ' + tarihFmt(t.termin) : '')
       + '\n\nBirim fiyat, teslim süresi ve ödeme koşullarını iletirseniz seviniriz.'
       + imzaMetni();
-    window.open('mailto:' + f.mailler[0] + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(bodyText));
+    window.open('mailto:' + alicilar.join(',') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(bodyText));
     showToast('⚠ Microsoft 365 bağlı değil — mail GİTMEDİ, ' + kacinciStr.toLowerCase() + ' taslağı açıldı; elle göndermelisiniz.');
   }
 }
