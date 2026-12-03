@@ -1,6 +1,6 @@
 # EMON FAST — Proje Durumu
 
-> Son güncelleme: 2026-12-03 (son commit: `831a879`)
+> Son güncelleme: 2026-12-03 (son commit: `9bde537`)
 > Bu dosya projenin yaşayan özetidir. **Her commit/güncellemeyle birlikte güncellenir**
 > (bkz. `CLAUDE.md`): "Son Değişiklikler" bölümüne satır eklenir, gerekirse diğer bölümler düzeltilir.
 
@@ -153,7 +153,8 @@ Yeni kayıtlar en üste eklenir.
 
 ### 2026-12
 
-- Talebe sonradan ürün satırı ekleme: talep detayında "+ Ürün satırı ekle" (tedarikçi bir kaleme alternatif önerdiğinde veya yeni kalem gerektiğinde). Satır daima SONA eklenir (fiyat anahtarları `fiyat_<idx>` kaymasın); isteğe bağlı `alternatifIdx` → RFQ/satış tablosunda "↹ #n alternatifi" rozeti. Tek ürünlü talepte `birimFiyat` yedek maliyeti `fiyat_0`'a taşınır; yalnız son, sonradan eklenmiş, fiyatsız satır silinebilir; fiyat onayı varsa düşer.
+- Müşteri teklifinde alt toplamı gizleme seçeneği: satış bölümünde "🧮 Müşteri teklifinde alt toplamı göster" (varsayılan açık). Kapatılınca `t.altToplamGizle=true` → teklif maili, PDF (`_pdfCiz`) ve hatırlatma mailinde en alttaki TOPLAM satırı çıkmaz; satır toplamları kalır. Talep bazında saklanır.
+- Talebe sonradan ürün satırı ekleme (`9bde537`): talep detayında "+ Ürün satırı ekle" (tedarikçi bir kaleme alternatif önerdiğinde veya yeni kalem gerektiğinde). Satır daima SONA eklenir (fiyat anahtarları `fiyat_<idx>` kaymasın); isteğe bağlı `alternatifIdx` → RFQ/satış tablosunda "↹ #n alternatifi" rozeti. Tek ürünlü talepte `birimFiyat` yedek maliyeti `fiyat_0`'a taşınır; yalnız son, sonradan eklenmiş, fiyatsız satır silinebilir; fiyat onayı varsa düşer.
 - Firma adresi güncellendi: Yönetim Merkezi/Fatura = Sun Plaza Maslak, Depo/Lojistik = Perpa B Blok Kat:10 No:1764. Tek kaynak `EMON_ADRES_MERKEZ`/`EMON_ADRES_DEPO` + `firmaMerkezAdres()`; RFQ/teklif mail imzası, teklif PDF/HTML footer'ı iki adresi gösterir, tahsilat ve mail order yalnız merkezi. Ayarlar'da kalmış eski Perpa No:1691 adresi bayat sayılır.
 
 ### 2026-11

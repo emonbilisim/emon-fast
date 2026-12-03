@@ -1241,6 +1241,10 @@
         <input type="checkbox" id="pdf-kur-goster-cb" style="accent-color:var(--accent);">
         💱 Teklif PDF'inde uygulanan kuru göster <span style="opacity:0.7;">(varsayılan gizli)</span>
       </label>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text3);cursor:pointer;margin:0 0 10px 16px;" title="İşaretli değilse müşteriye giden teklif mailinde, PDF'te ve hatırlatma mailinde en alttaki TOPLAM satırı gösterilmez (satır toplamları kalır). Seçim bu talebe kaydedilir.">
+        <input type="checkbox" id="teklif-alttoplam-cb" checked onchange="teklifAltToplamDegisti(this.checked)" style="accent-color:var(--accent);">
+        🧮 Müşteri teklifinde alt toplamı göster <span style="opacity:0.7;">(varsayılan açık)</span>
+      </label>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;" id="satis-aksiyonlar">
         <!-- Admin butonları -->
@@ -8170,6 +8174,19 @@ function pdfKuruGosterMi() {
   return !!document.getElementById('pdf-kur-goster-cb')?.checked;
 }
 
+/* Müşteri teklifinde ALT TOPLAM (en alttaki TOPLAM satırı) gösterilsin mi? (2026-12-03)
+   Varsayılan: göster. Talep bazında t.altToplamGizle=true ile kapatılır — talebe yazıldığı
+   için PDF'i Teklifler listesinden indirirken, hatırlatma mailinde ve başka cihazda da aynı
+   seçim geçerli. Satır toplamları (adet × birim) her durumda kalır. */
+function teklifAltToplamGoster(t) { return !(t && t.altToplamGizle); }
+function teklifAltToplamDegisti(goster) {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t) return;
+  if (goster) delete t.altToplamGizle; else t.altToplamGizle = true;
+  veriKaydet();
+  showToast(goster ? '🧮 Teklifte alt toplam gösterilecek.' : '🧮 Teklifte alt toplam GÖSTERİLMEYECEK (satır toplamları kalır).');
+}
+
 function musteriDetay(idx) {
   const m=MUSTERILER[idx];
   document.getElementById('detay-firma-adi').textContent=m.firma;
@@ -9243,6 +9260,7 @@ function talepDetayAc(idx) {
   }
   talepSorumluSaticiGoster(t); // Sorumlu satıcı satırı (admin → atama dropdown'ı)
   tdUrunRender(t);   // Ürün listesi (+ sonradan ürün satırı ekleme)
+  { const cb = document.getElementById('teklif-alttoplam-cb'); if (cb) cb.checked = teklifAltToplamGoster(t); }
   document.getElementById('td-miktar').textContent = t.miktar||'—';
   document.getElementById('td-termin').textContent = t.termin ? tarihFmt(new Date(t.termin)) : '—';
   // Standart "2-3 iş günü" ön-dolu gelsin; kullanıcı metni değiştirebilir.
@@ -12722,11 +12740,11 @@ function teklifPdfIndir() {
       <tbody>
         ${urunRows}
         ${emptyRows}
-        <tr class="toplam-row">
+        ${teklifAltToplamGoster(t) ? `<tr class="toplam-row">
           <td colspan="5"></td>
           <td class="toplam-label">TOPLAM TEKLİF TUTARI</td>
           <td class="toplam-deger">${fmt(toplamTutar)}</td>
-        </tr>
+        </tr>` : ''}
       </tbody>
     </table>
 
@@ -13315,10 +13333,13 @@ async function teklifMailGonderEt() {
       + '<td style="padding:8px 12px;border:1px solid #e0e0e0;text-align:right;font-weight:600;">' + fmt(u.toplam, u.para) + '</td>'
       + '</tr>'
     ).join('')
-  + '<tr style="background:#e3f2fd;">'
-  + '<td colspan="5" style="padding:10px 12px;border:1px solid #bbdefb;text-align:right;font-weight:700;font-size:14px;">TOPLAM ' + (kdv > 0 ? '(KDV %'+kdv+' Dahil)' : '(KDV Hari\u00e7)') + '</td>'
-  + '<td style="padding:10px 12px;border:1px solid #bbdefb;text-align:right;font-weight:700;font-size:16px;color:#1565C0;">' + teklifToplamMetni(toplamlar, fmt) + '</td>'
-  + '</tr></tbody></table>'
+  + (teklifAltToplamGoster(t)
+      ? '<tr style="background:#e3f2fd;">'
+        + '<td colspan="5" style="padding:10px 12px;border:1px solid #bbdefb;text-align:right;font-weight:700;font-size:14px;">TOPLAM ' + (kdv > 0 ? '(KDV %'+kdv+' Dahil)' : '(KDV Hari\u00e7)') + '</td>'
+        + '<td style="padding:10px 12px;border:1px solid #bbdefb;text-align:right;font-weight:700;font-size:16px;color:#1565C0;">' + teklifToplamMetni(toplamlar, fmt) + '</td>'
+        + '</tr>'
+      : '')
+  + '</tbody></table>'
 
   // TCMB + lojistik notu — her zaman göster
   + '<table style="border-collapse:collapse;width:100%;font-size:12px;color:#555;margin-top:4px;">'
@@ -13327,7 +13348,7 @@ async function teklifMailGonderEt() {
   + (kurAck.tip === 'tl'
       ? 'Fiyatlar\u0131m\u0131z <b>TL</b> baz\u0131nda ge\u00e7erlidir; d\u00f6viz kuru uygulanmaz.<br>'
       : 'Aksi taraf\u0131n\u0131zca talep edilmedi\u011fi s\u00fcrece \u00fcr\u00fcnler <b>Fatura Tarihindeki ' + kurAck.tipAd + '</b> \u00fczerinden fiyatlanacakt\u0131r.<br>')
-  + (urunSatirlari.some(u => u.alternatifler && u.alternatifler.length) ? '<b>\u21b9 Alternatif (opsiyonel)</b> i\u015faretli \u00fcr\u00fcnler talep edilen \u00fcr\u00fcn yerine sunulan se\u00e7eneklerdir; tercihinize g\u00f6re fiyatland\u0131r\u0131l\u0131r ve <b>genel toplama dahil de\u011fildir.</b><br>' : '')
+  + (urunSatirlari.some(u => u.alternatifler && u.alternatifler.length) ? '<b>\u21b9 Alternatif (opsiyonel)</b> i\u015faretli \u00fcr\u00fcnler talep edilen \u00fcr\u00fcn yerine sunulan se\u00e7eneklerdir; tercihinize g\u00f6re fiyatland\u0131r\u0131l\u0131r' + (teklifAltToplamGoster(t) ? ' ve <b>genel toplama dahil de\u011fildir.</b>' : '.') + '<br>' : '')
   + '<b>&#x1F69A; T\u00fcm T\u00fcrkiye\u2019ye lojistik bedel teklife dahildir.</b>'
   + '</td></tr></table>'
 
@@ -17207,7 +17228,8 @@ async function _pdfCiz(doc, t, urunSatirlari, toplamTutar, toplamPara) {
   doc.setDrawColor(...MAVI); doc.setLineWidth(0.5);
   doc.rect(LM,tblTop-HH,CW,Y-tblTop+HH,'S');
 
-  // Toplam
+  // Toplam (talepte alt toplam kapatıldıysa yalnız tablo alt çizgisi — bkz. teklifAltToplamGoster)
+  if (!teklifAltToplamGoster(t)) { ln(LM,Y,LM+CW,Y,MAVI,1.5); Y+=3; } else {
   fr(LM,Y,CW,9,AGRI);
   ln(LM,Y,LM+CW,Y,MAVI,1.5);
   // Etiket ile rakam ayni font boyunda; rakam sag kenara, etiket rakamin
@@ -17226,6 +17248,7 @@ async function _pdfCiz(doc, t, urunSatirlari, toplamTutar, toplamPara) {
   sf(YESIL,TF,'bold');
   doc.text(valTxt, valX, Y+6, {align:'right'});
   Y+=12;
+  }
 
   // KUR NOTU — müşterinin döviz kuru tipine göre (dinamik güncel kur dahil)
   {
@@ -17251,7 +17274,7 @@ async function _pdfCiz(doc, t, urunSatirlari, toplamTutar, toplamPara) {
     Y+=2; fr(LM,Y,CW,7,[255,243,219]);
     doc.setDrawColor(245,166,35); doc.setLineWidth(2); doc.line(LM,Y,LM,Y+7);
     sf([155,119,11],6,'normal');
-    doc.text(doc.splitTextToSize('>> "(opsiyonel)" alternatif urunler, talep edilen urun yerine sunulan seceneklerdir; tercihinize gore fiyatlanir ve genel toplama DAHIL DEGILDIR.',CW-8).slice(0,1),LM+3.5,Y+4);
+    doc.text(doc.splitTextToSize('>> "(opsiyonel)" alternatif urunler, talep edilen urun yerine sunulan seceneklerdir; tercihinize gore fiyatlanir'+(teklifAltToplamGoster(t)?' ve genel toplama DAHIL DEGILDIR.':'.'),CW-8).slice(0,1),LM+3.5,Y+4);
     Y+=9;
   }
 
@@ -18041,7 +18064,7 @@ async function teklifHatirlatMailiGonder(t, toMail, ccList) {
                + '<td style="padding:8px 12px;border:1px solid #e0e0e0;text-align:right;font-weight:600;">'+fmt(f.birimFiyat * parseFloat(u.adet||1))+'</td>' : '')
           + '</tr>';
       }).join('')
-    + (hasFiyat ? '<tr style="background:#e3f2fd;">'
+    + ((hasFiyat && teklifAltToplamGoster(t)) ? '<tr style="background:#e3f2fd;">'
         + '<td colspan="5" style="padding:10px 12px;border:1px solid #bbdefb;text-align:right;font-weight:700;font-size:14px;">TOPLAM (KDV Haric)</td>'
         + '<td style="padding:10px 12px;border:1px solid #bbdefb;text-align:right;font-weight:700;font-size:16px;color:#1565C0;">'
         + teklifToplamMetni(_hatToplamlar, (n, p) => (paraSembolu[p]||'₺') + n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}))
