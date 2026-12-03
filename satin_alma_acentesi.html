@@ -15158,6 +15158,8 @@ function satisBolumunuGuncelle() {
       bandi.style.border = '1px solid rgba(251,191,36,0.3)';
       bandi.innerHTML = '⏳ <strong>' + (t.fiyatOnayTalep?.satici || 'Satıcı') + '</strong> onay talep etti — '
         + (t.fiyatOnayTalep?.tarih ? new Date(t.fiyatOnayTalep.tarih).toLocaleString('tr-TR') : '')
+        + onayGonderimRozeti(t.fiyatOnayTalep)
+        + (onayOncekiOzet(t.fiyatOnayTalep) ? '<br><span style="font-size:12px;color:var(--text2);">🔄 ' + onayOncekiOzet(t.fiyatOnayTalep) + '</span>' : '')
         + (t.fiyatOnayTalep?.not ? '<br><span style="font-size:12px;color:var(--text2);">Not: ' + t.fiyatOnayTalep.not + '</span>' : '')
         + '<div style="margin-top:6px;font-size:12px;color:var(--text2);">'
         + '💡 İstersen aşağıdaki tablodan <strong>marj %</strong>, <strong>birim satış</strong>, KDV veya nakliye değerlerini değiştirip öyle onaylayabilirsin. Onayladığın değerler satıcıya aynen yansır.'
@@ -15259,8 +15261,26 @@ function satisBolumunuGuncelle() {
       }
       if (subEl) subEl.textContent = saticiGonderebilir ? '✅ Admin onayladı — gönderebilirsiniz' : '✅ Admin onayladı — admin gönderecek';
 
+    } else if (onayDurumu === 'bekliyor' && _onayDuzenleAcik.has(t.no)) {
+      // Onay bekliyor ama satıcı DÜZENLİYOR — tablo açık, tekrar gönderim butonu
+      if (hesapBol) hesapBol.style.display = 'block';
+      if (headerAks) headerAks.style.display = 'flex';
+      const satirlar = document.getElementById('satis-urun-tbody');
+      if (satirlar) satirlar.querySelectorAll('input,select,button').forEach(el => el.disabled = false);
+      if (bandi) {
+        bandi.style.display = 'block';
+        bandi.style.background = 'rgba(79,142,247,0.1)';
+        bandi.style.border = '1px solid rgba(79,142,247,0.35)';
+        bandi.innerHTML = '✏️ <strong>Onay talebini düzenliyorsunuz.</strong> Admin, siz tekrar gönderene kadar <b>önceki gönderimi</b> görüyor.'
+          + '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">'
+          + '<button class="btn btn-sm btn-primary" onclick="onayTalebiGuncelleGonder()">📤 Değişiklikleri Admine Tekrar Gönder</button>'
+          + '<button class="btn btn-sm" onclick="onayTalebiDuzenlemeVazgec()">Vazgeç</button>'
+          + '</div>';
+      }
+      if (subEl) subEl.textContent = '✏️ Onay talebi düzenleniyor';
+
     } else if (onayDurumu === 'bekliyor') {
-      // Onay bekliyor — sadece izle
+      // Onay bekliyor — izle; değişiklik gerekirse düzenleyip tekrar gönderebilir
       if (hesapBol) hesapBol.style.display = 'block';
       if (headerAks) headerAks.style.display = 'none';
       const satirlar = document.getElementById('satis-urun-tbody');
@@ -15269,7 +15289,12 @@ function satisBolumunuGuncelle() {
         bandi.style.display = 'block';
         bandi.style.background = 'rgba(251,191,36,0.1)';
         bandi.style.border = '1px solid rgba(251,191,36,0.3)';
-        bandi.innerHTML = '⏳ <strong>Admin onayı bekleniyor...</strong> Fiyatlar gönderilmeden önce admin onayı gerekli.';
+        bandi.innerHTML = '⏳ <strong>Admin onayı bekleniyor...</strong> Fiyatlar gönderilmeden önce admin onayı gerekli.'
+          + (t.fiyatOnayTalep?.gonderimNo > 1 ? '<br><span style="font-size:12px;color:var(--text2);">🔄 ' + t.fiyatOnayTalep.gonderimNo + '. gönderim — admin güncel halini görüyor.</span>' : '')
+          + '<div style="margin-top:8px;border-top:1px solid rgba(251,191,36,0.25);padding-top:8px;">'
+          + '<span style="font-size:12px;color:var(--text2);">Gönderdikten sonra fiyat, kalem veya marj değişti mi?</span><br>'
+          + '<button class="btn btn-sm" style="margin-top:6px;" onclick="onayTalebiDuzenlemeAc()" title="Onay talebini düzenleyip güncel halini admine tekrar gönder">✏️ Düzenle ve Admine Tekrar Gönder</button>'
+          + '</div>';
       }
       if (subEl) subEl.textContent = '⏳ Onay bekleniyor';
 
@@ -15432,9 +15457,13 @@ function satisTabloDurumuYukle(d) {
 }
 
 // Satıcı: admin'e onay talebi gönder
-async function fiyatOnayTalep() {
+// opts.guncelleme = true → onay BEKLERKEN yapılan değişikliğin tekrar gönderimi
+// (bkz. onayTalebiGuncelleGonder). Dönüş: sunucuya yazıldıysa true.
+async function fiyatOnayTalep(opts) {
   const t = TALEPLER[aktifTalepIdx];
-  if (!t) return;
+  if (!t) return false;
+  const _guncelleme = !!(opts && opts.guncelleme);
+  const _oncekiOT = t.fiyatOnayTalep || null;
 
   // Teslim süresi fiyat onayına gönderilmeden önce girilmiş olmalı (PDF'e yansır).
   // Ekranda yazılı değeri al; boşsa varsayılanı kullan ya da iptal edip elle gir.
@@ -15443,13 +15472,17 @@ async function fiyatOnayTalep() {
   if (!t.teslimSuresi) {
     if (!confirm('Teslim süresi girilmedi.\n\nPDF\'te varsayılan "2-3 iş günü" kullanılacak.\n\nTamam = varsayılanla devam et\nİptal = önce elle gir')) {
       _tsEl?.focus();
-      return;
+      return false;
     }
     t.teslimSuresi = '2-3 iş günü';
     if (_tsEl) _tsEl.value = t.teslimSuresi;
   }
 
-  const not = prompt('Admin\'e not eklemek ister misiniz? (isteğe bağlı)') || '';
+  const _notGirdi = _guncelleme
+    ? prompt('Admin\'e neyi değiştirdiğinizi yazın (isteğe bağlı):', '')
+    : prompt('Admin\'e not eklemek ister misiniz? (isteğe bağlı)');
+  if (_guncelleme && _notGirdi === null) return false;   // İptal → hiçbir şey gönderilmez
+  const not = _notGirdi || '';
 
   const saticiData = satisTabloDurumuYakala();
   // RFQ teklif detayını (birim fiyat, tedarikçi maliyetleri) onay talebine GÖM.
@@ -15473,6 +15506,13 @@ async function fiyatOnayTalep() {
     saticiUsername: aktifKullanici.username || '',
   };
   if (_revizyon) t.fiyatOnayTalep.revizyon = _revizyon;
+  // Onay beklerken güncellenip tekrar gönderildiyse admin bunu görsün: kaçıncı gönderim,
+  // önceki toplam ve önceki gönderim zamanı (kartta / bantta / bildirim mailinde).
+  if (_guncelleme && _oncekiOT) {
+    t.fiyatOnayTalep.gonderimNo     = (_oncekiOT.gonderimNo || 1) + 1;
+    t.fiyatOnayTalep.oncekiToplamStr = _oncekiOT.toplamStr || '';
+    t.fiyatOnayTalep.oncekiTarih     = _oncekiOT.tarih || '';
+  }
   // Talep kapalıyken (sevk edilmiş/arşivlenmiş) bilerek gönderilen istek: statüyü damgala
   // ki onay listeleri onu bayat bayrak sanıp susturmasın (bkz. fiyatOnayGorunur).
   if (talepKapaliMi(t)) t.fiyatOnayTalep.kapaliDurum = t.durum;
@@ -15514,7 +15554,7 @@ async function fiyatOnayTalep() {
     showToast('🌙 Admin away modunda — talebiniz otomatik onaylandı!');
     otoOnayBildirimGonder(t);   // admine bilgi maili (fire-and-forget, akışı bloklamaz)
     onayArsivMailiGonder(t, _arsivTablo, _arsivToplam); // satıcıya onaylı fiyat arşiv kopyası
-    return;
+    return true;
   }
 
   t.fiyatOnayDurumu = 'bekliyor';
@@ -15526,7 +15566,7 @@ async function fiyatOnayTalep() {
   onayBekleyenBadgeGuncelle();
   if (!kayitOk) {
     showToast('⛔ Onay talebi sunucuya yazılamadı — admin göremez. Bağlantıyı kontrol edip tekrar deneyin (mail GÖNDERİLMEDİ).');
-    return; // veri sunucuda yokken yanıltıcı mail gönderme
+    return false; // veri sunucuda yokken yanıltıcı mail gönderme
   }
   // Away açıkken marj kapısı devreye girdiyse satıcı "neden otomatik onaylanmadı?"
   // sorusunu sormasın — sebebi açıkça söyle.
@@ -15538,9 +15578,57 @@ async function fiyatOnayTalep() {
       ? '🎯 ' + _n + ' kalem müşteri hedef marjının ALTINDA — away modunda olsa bile otomatik onaylanmadı, admin onayına gönderildi.'
       : '🎯 Marj kontrolü yapılamadı — güvenlik için otomatik onay atlandı, admin onayına gönderildi.');
   } else {
-    showToast('✅ Onay talebi admin\'e iletildi!');
+    showToast(_guncelleme ? '🔄 Güncellenmiş fiyat admin\'e tekrar gönderildi!' : '✅ Onay talebi admin\'e iletildi!');
   }
   onayTalepBildirimGonder(t); // admin e-postasına uyarı (fire-and-forget)
+  return true;
+}
+
+/* ── ONAY BEKLERKEN DÜZENLEYİP TEKRAR GÖNDERME (2026-12-03) ──────────────────
+   Satıcı onaya gönderdikten sonra (tedarikçiden yeni fiyat, yeni kalem, marj düzeltmesi…)
+   değişiklik yapıp admine yeniden iletebilsin. Düzenleme modu YALNIZ bu cihazda/ekranda
+   açılır; talep 'bekliyor' kalır ve admin satıcı "Tekrar Gönder"e basana kadar ÖNCEKİ
+   gönderimi görür — yarım düzenleme admine hiç yansımaz. Tekrar gönderim fiyatOnayTalep'i
+   aynen kullanır (persist-then-mail, marj kapısı, away kuralları aynı). */
+const _onayDuzenleAcik = new Set();   // talep no'ları
+function onayTalebiDuzenlemeAc() {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t || t.fiyatOnayDurumu !== 'bekliyor') return;
+  _onayDuzenleAcik.add(t.no);
+  satisBolumunuGuncelle();
+  showToast('✏️ Düzenleme açıldı — değişiklikleri yapıp "Değişiklikleri Admine Tekrar Gönder"e basın. O zamana kadar admin önceki gönderimi görür.');
+}
+function onayTalebiDuzenlemeVazgec() {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t) return;
+  _onayDuzenleAcik.delete(t.no);
+  // Tabloyu admine giden (kayıtlı) gönderime geri döndür
+  const sv = t.fiyatOnayTalep?.saticiSatisData;
+  if (sv && satisTabloDurumuYukle(sv)) satisHesaplaTablosu();
+  satisBolumunuGuncelle();
+  showToast('Düzenleme iptal edildi — admine giden önceki gönderim geçerli.');
+}
+async function onayTalebiGuncelleGonder() {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t) return;
+  if (t.fiyatOnayDurumu !== 'bekliyor') {
+    // Satıcı düzenlerken admin karar verdi (senkronla geldi) → üzerine yazma
+    _onayDuzenleAcik.delete(t.no);
+    satisBolumunuGuncelle();
+    showToast('⚠ Admin bu arada karar verdi (' + (t.fiyatOnayDurumu === 'onaylandi' ? 'onaylandı' : (t.fiyatOnayDurumu || 'durum değişti')) + ') — güncelleme gönderilmedi. Gerekirse yeniden onaya gönderin.');
+    return;
+  }
+  const ok = await fiyatOnayTalep({ guncelleme: true });
+  if (ok) { _onayDuzenleAcik.delete(t.no); satisBolumunuGuncelle(); }
+}
+function onayGonderimRozeti(oT) {
+  if (!oT || !(oT.gonderimNo > 1)) return '';
+  return '<span style="font-size:10px;color:var(--accent2);font-weight:700;margin-left:8px;padding:1px 6px;border:1px solid rgba(79,142,247,0.5);border-radius:4px;" title="Satıcı onay beklerken değişiklik yapıp tekrar gönderdi">🔄 GÜNCELLENDİ · ' + oT.gonderimNo + '. gönderim</span>';
+}
+function onayOncekiOzet(oT) {
+  if (!oT || !(oT.gonderimNo > 1)) return '';
+  return 'Önceki gönderim' + (oT.oncekiTarih ? ' (' + new Date(oT.oncekiTarih).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) + ')' : '')
+    + (oT.oncekiToplamStr ? ': ' + _htmlKacir(oT.oncekiToplamStr) : '');
 }
 
 // Ekrandaki satış tablosunu (input/select/buton içeren) e-posta için temiz HTML'e çevirir
@@ -16650,7 +16738,7 @@ function fiyatOnayBekleyenKart(t) {
       return `<div style="border:1px solid ${rev ? 'rgba(167,139,250,0.45)' : 'rgba(251,191,36,0.3)'};border-radius:var(--radius);padding:14px;margin-bottom:10px;background:${rev ? 'rgba(167,139,250,0.07)' : 'rgba(251,191,36,0.05)'};">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <div style="flex:1;">
-            <div style="font-size:13px;font-weight:600;">${t.no} — ${t.musteri}${fiyatOnayKapaliRozet(t)}${rev ? '<span style="font-size:10px;color:#a78bfa;font-weight:700;margin-left:8px;padding:1px 6px;border:1px solid rgba(167,139,250,0.5);border-radius:4px;">✏️ REVİZYON</span>' : ''}</div>
+            <div style="font-size:13px;font-weight:600;">${t.no} — ${t.musteri}${fiyatOnayKapaliRozet(t)}${onayGonderimRozeti(t.fiyatOnayTalep)}${rev ? '<span style="font-size:10px;color:#a78bfa;font-weight:700;margin-left:8px;padding:1px 6px;border:1px solid rgba(167,139,250,0.5);border-radius:4px;">✏️ REVİZYON</span>' : ''}</div>
             ${rev ? '<div style="font-size:11px;color:#a78bfa;margin-top:3px;line-height:1.5;">✏️ ' + _htmlKacir(rev) + (AYARLAR.awayMode ? ' — away modu açık, ama revizyon olduğu için otomatik onaylanmadı.' : '') + '</div>' : ''}
             <div style="font-size:12px;color:var(--text2);">${t.urun}</div>
             ${fiyatOnayKapaliAsim(t) ? '<div style="font-size:11px;color:var(--amber);margin-top:3px;line-height:1.5;">📦 Bu talep <b>' + _htmlKacir(t.fiyatOnayTalep.kapaliDurum || t.durum || '') + '</b> durumunda (arşivde) — satıcı ek kalemler için fiyatı yeniden onaya gönderdi. Onaylarsanız müşteriye gönderilmek üzere satıcının paneline düşer.</div>' : ''}
@@ -16659,6 +16747,7 @@ function fiyatOnayBekleyenKart(t) {
             </div>
             ${t.fiyatOnayTalep?.not ? '<div style="font-size:12px;color:var(--text2);margin-top:4px;">Not: ' + t.fiyatOnayTalep.not + '</div>' : ''}
             ${t.fiyatOnayTalep?.toplamStr ? '<div style="font-size:14px;font-weight:700;color:var(--green);margin-top:4px;">Teklif Tutarı: ' + t.fiyatOnayTalep.toplamStr + '</div>' : ''}
+            ${onayOncekiOzet(t.fiyatOnayTalep) ? '<div style="font-size:11px;color:var(--text3);margin-top:2px;">🔄 ' + onayOncekiOzet(t.fiyatOnayTalep) + '</div>' : ''}
             ${marjAltiOzet(t.fiyatOnayTalep) ? '<div style="font-size:11px;color:var(--red);font-weight:600;margin-top:5px;line-height:1.5;">🎯 ' + marjAltiOzet(t.fiyatOnayTalep) + (AYARLAR.awayMode ? '<br><span style="font-weight:500;">Away modu açık, ama marj altında olduğu için otomatik onaylanmadı.</span>' : '') + '</div>' : ''}
           </div>
           <div style="display:flex;gap:8px;flex-shrink:0;">
@@ -19551,7 +19640,8 @@ async function onayTalepBildirimGonder(t) {
     const oT = t.fiyatOnayTalep || {};
     const html = `
       <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;">
-        <h2 style="margin:0 0 4px;">${oT.revizyon ? '✏️ Fiyat Revizyonu Onayı Bekliyor' : '⏳ Fiyat Onayı Bekliyor'}</h2>
+        <h2 style="margin:0 0 4px;">${oT.revizyon ? '✏️ Fiyat Revizyonu Onayı Bekliyor' : '⏳ Fiyat Onayı Bekliyor'}${oT.gonderimNo > 1 ? ' — 🔄 Güncellendi (' + oT.gonderimNo + '. gönderim)' : ''}</h2>
+        ${oT.gonderimNo > 1 ? `<p style="background:#eff6ff;border-left:4px solid #2563eb;padding:8px 12px;margin:0 0 14px;font-size:13px;color:#1e3a8a;">Satıcı, onay beklerken teklifi güncelleyip tekrar gönderdi. Önceki gönderim geçersizdir.<br>${onayOncekiOzet(oT)}</p>` : ''}
         <p style="color:#666;margin:0 0 16px;">Bir satıcı fiyat onayınızı bekliyor. EMON FAST > <b>Fiyat Onayları</b> ekranından inceleyebilirsiniz.</p>
         ${oT.revizyon ? `<div style="background:#f5f3ff;border-left:4px solid #7c3aed;padding:10px 14px;margin:0 0 16px;border-radius:4px;">
           <div style="font-weight:700;color:#5b21b6;margin-bottom:4px;">✏️ Revizyon</div>
@@ -19573,7 +19663,7 @@ async function onayTalepBildirimGonder(t) {
         </table>
         ${talepLinkButonuHtml(t, '🔗 Talebi İncele ve Onayla')}
       </div>`;
-    const ok = await graphMailHtmlGonder([to], `${oT.revizyon ? '[Fiyat Revizyonu Onayı]' : '[Fiyat Onayı]'} ${t.no || ''} — ${oT.satici || 'satıcı'} onay bekliyor`, html);
+    const ok = await graphMailHtmlGonder([to], `${oT.revizyon ? '[Fiyat Revizyonu Onayı]' : '[Fiyat Onayı]'}${oT.gonderimNo > 1 ? '[Güncellendi]' : ''} ${t.no || ''} — ${oT.satici || 'satıcı'} onay bekliyor`, html);
     if (!ok) showToast('⚠ Admin\'e bildirim maili gönderilemedi — Outlook (M365) bağlı değil olabilir.');
   } catch (e) { console.error('onayTalepBildirimGonder hatası:', e); }
 }
