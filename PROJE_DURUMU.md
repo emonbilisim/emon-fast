@@ -1,6 +1,6 @@
 # EMON FAST — Proje Durumu
 
-> Son güncelleme: 2026-12-03 (son commit: `8fb9db2`)
+> Son güncelleme: 2026-12-03 (son commit: `62d8a6f`)
 > Bu dosya projenin yaşayan özetidir. **Her commit/güncellemeyle birlikte güncellenir**
 > (bkz. `CLAUDE.md`): "Son Değişiklikler" bölümüne satır eklenir, gerekirse diğer bölümler düzeltilir.
 
@@ -153,7 +153,8 @@ Yeni kayıtlar en üste eklenir.
 
 ### 2026-12
 
-- RFQ hatırlatması yalnız ilk gönderimdeki kişilere: RFQ gönderiminde `t.rfqAlicilar[firma]` (seçili mailler) ve `t.rfqUrunIdx[firma]` (sorulan kalem alt kümesi) talebe yazılır; `rfqTekrarGonder` bunları kullanır, hitap seçili kişinin adı. Kaydı olmayan eski RFQ'larda eski davranış (firmanın tüm adresleri). Manuel tedarikçilere de hatırlatma artık gidebilir.
+- RFQ hitabı seçilen kişiye: RFQ maili ve hatırlatmada "Sayın …" artık firmanın ilk kişisi değil, mailin gittiği kişi(ler)in adı (`rfqHitap` → `rfqKisiAdiByMail`, tedarikçi satırında mail→ad; ek kişiler dahil). Birden çok kişi → adlar virgülle (en fazla 3), adı kayıtsız adres hitaba girmez, hiç ad yoksa "İlgili".
+- RFQ hatırlatması yalnız ilk gönderimdeki kişilere (`62d8a6f`): RFQ gönderiminde `t.rfqAlicilar[firma]` (seçili mailler) ve `t.rfqUrunIdx[firma]` (sorulan kalem alt kümesi) talebe yazılır; `rfqTekrarGonder` bunları kullanır, hitap seçili kişinin adı. Kaydı olmayan eski RFQ'larda eski davranış (firmanın tüm adresleri). Manuel tedarikçilere de hatırlatma artık gidebilir.
 - Onay beklerken düzenleyip tekrar gönderme (`8fb9db2`): satıcı 'bekliyor' durumundaki talepte "✏️ Düzenle ve Admine Tekrar Gönder" ile tabloyu açar, "📤 Değişiklikleri Admine Tekrar Gönder" ile `fiyatOnayTalep({guncelleme:true})` çağrılır. Düzenleme modu yalnız yerel (`_onayDuzenleAcik`); admin tekrar gönderilene kadar önceki gönderimi görür. `fiyatOnayTalep.gonderimNo/oncekiToplamStr/oncekiTarih` → admin kartı/bandı/maili "🔄 GÜNCELLENDİ · N. gönderim". Admin bu arada karar verdiyse gönderim yapılmaz.
 - Teklif notu (`fd78006`): satış bölümünde "📝 Teklif notu" (çok satırlı, en fazla 600 karakter). `t.teklifNotu` olarak talepte saklanır; teklif mailinde ve hatırlatma mailinde ürün tablosunun altında "Notlar" kutusu, PDF'te koşullar tablosundaki "Notlar" satırı (en fazla 6 satır). Boşsa görünmez. İç kullanımdaki `t.not`'tan ayrıdır.
 - Müşteri teklifinde alt toplamı gizleme seçeneği (`d419437`): satış bölümünde "🧮 Müşteri teklifinde alt toplamı göster" (varsayılan açık). Kapatılınca `t.altToplamGizle=true` → teklif maili, PDF (`_pdfCiz`) ve hatırlatma mailinde en alttaki TOPLAM satırı çıkmaz; satır toplamları kalır. Talep bazında saklanır.

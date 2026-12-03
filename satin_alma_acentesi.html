@@ -10092,7 +10092,7 @@ async function rfqMailGonder() {
     if (hedefMailler.length === 0) continue;
     rfqAliciKaydet(t, firma, hedefMailler, rfqSeciliUrunler[firma]);
 
-    const isim = f.kisiler[0] || 'İlgili';
+    const isim = rfqHitap(firma, hedefMailler);   // seçilen kişi(ler)in adı — firmanın ilk kişisi DEĞİL
     const talepNo = t.no || '';
 
     // Bu tedarikçiye gönderilecek ürünleri filtrele
@@ -10804,6 +10804,18 @@ function rfqKisiAdiByMail(firma, mail) {
   return '';
 }
 
+/* RFQ hitabı (2026-12-03): mail HANGİ kişilere gidiyorsa onların adı. Eskiden her zaman
+   firmanın kayıtlı ilk kişisi yazılıyordu — başka bir kişi seçilse bile "Sayın <ilk kişi>".
+   Ad, tedarikçi kaydında o mail adresine bağlı kişiden okunur (ana kişi veya ek kişi).
+   Birden çok seçili kişi → adlar virgülle (en fazla 3); hiçbirinin adı yoksa → "İlgili". */
+function rfqHitap(firma, mailler) {
+  const liste = [...new Set((mailler || []).map(m => String(m || '').trim().toLowerCase()).filter(Boolean))];
+  if (!liste.length) return 'İlgili';
+  // Adı kayıtlı olmayan adresler (ör. info@, satis@) hitaba girmez — bilinen adlar yazılır
+  const tekil = [...new Set(liste.map(m => rfqKisiAdiByMail(firma, m)).filter(Boolean))];
+  return (tekil.length && tekil.length <= 3) ? tekil.join(', ') : 'İlgili';
+}
+
 async function rfqTekrarGonder(firma) {
   const t = aktifTalep(); // kararlı kimlik — tazeleme indeksi kaydırmış olabilir (bkz. rfqMailGonder)
   if (!t) { showToast('⛔ Açık talep bulunamadı — sayfayı yenileyip talebi tekrar açın (RFQ gönderilmedi).'); return; }
@@ -10826,7 +10838,7 @@ async function rfqTekrarGonder(firma) {
 
   // Hitap: seçili alıcılardan ilkinin kayıtlı kişi adı (yoksa firmanın ilk kişisi)
   // (rfqFirmaMap'in kisiler/mailler dizileri hizalı DEĞİL → adı satırdan mail ile bul)
-  const isim = rfqKisiAdiByMail(firma, alicilar[0]) || (f && f.kisiler[0]) || 'İlgili';
+  const isim = rfqHitap(firma, alicilar);
 
   // Kaçıncı hatırlatma — talep verisinde sayacı tut
   if (!t.rfqHatirlatmaSayac) t.rfqHatirlatmaSayac = {};
