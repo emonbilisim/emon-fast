@@ -4183,6 +4183,32 @@ HP 250 G9  HP9    5     Adet" style="min-height:140px;font-family:var(--font-mon
   </div>
 </div>
 
+<!-- MODAL: Talebe sonradan ürün satırı ekle -->
+<div class="modal-overlay" id="modal-talepUrunEkle">
+  <div class="modal" style="width:min(92vw,520px);">
+    <div class="modal-title">➕ Talebe Ürün Satırı Ekle</div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:12px;">Yeni satır listenin sonuna eklenir; mevcut tedarikçi fiyatları etkilenmez. Tedarikçi bir kaleme alternatif ürün önerdiyse aşağıdan hangi kalemin alternatifi olduğunu seçin.</div>
+    <div class="form-group">
+      <label>Hangi kalemin alternatifi?</label>
+      <select id="tue-alternatif" onchange="talepUrunEkleAltDegisti()"></select>
+    </div>
+    <div class="form-group">
+      <label>Ürün / Açıklama *</label>
+      <input type="text" id="tue-aciklama" placeholder="Örn. HP 305A muadil toner" onkeydown="if(event.key==='Enter')talepUrunSatiriEkleKaydet()">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 90px 100px;gap:8px;">
+      <div class="form-group"><label>Ürün Kodu</label><input type="text" id="tue-kod"></div>
+      <div class="form-group"><label>Adet</label><input type="text" id="tue-adet" value="1" style="text-align:center;"></div>
+      <div class="form-group"><label>Birim</label><input type="text" id="tue-birim" value="Adet"></div>
+    </div>
+    <div id="tue-hata" style="display:none;color:var(--red);font-size:12px;margin-top:6px;"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('talepUrunEkle')">İptal</button>
+      <button class="btn btn-primary" onclick="talepUrunSatiriEkleKaydet()">➕ Ekle</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL: Sanal Kart Ekle/Düzenle -->
 <div class="modal-overlay" id="modal-moKart">
   <div class="modal" style="width:min(96vw,520px);max-height:90vh;overflow-y:auto;">
@@ -9216,18 +9242,7 @@ function talepDetayAc(idx) {
     musteriNoRow.style.display = 'none';
   }
   talepSorumluSaticiGoster(t); // Sorumlu satıcı satırı (admin → atama dropdown'ı)
-  // Ürün listesi — tek veya çok satır
-  if (t.urunler && t.urunler.length > 1) {
-    document.getElementById('td-urun').innerHTML = t.urunler.map(u=>
-      `<div style="padding:3px 0;font-size:12px;">
-        <span style="font-weight:500;">${u.aciklama}</span>
-        ${u.kod ? '<span class="mono" style="color:var(--text3);margin-left:6px;font-size:11px;">' + u.kod + '</span>' : ''}
-        <span style="color:var(--text3);margin-left:6px;">${u.adet} ${u.birim}</span>
-      </div>`
-    ).join('');
-  } else {
-    document.getElementById('td-urun').textContent = t.urun;
-  }
+  tdUrunRender(t);   // Ürün listesi (+ sonradan ürün satırı ekleme)
   document.getElementById('td-miktar').textContent = t.miktar||'—';
   document.getElementById('td-termin').textContent = t.termin ? tarihFmt(new Date(t.termin)) : '—';
   // Standart "2-3 iş günü" ön-dolu gelsin; kullanıcı metni değiştirebilir.
@@ -10297,6 +10312,7 @@ function renderTalapTeklifleri_satir(tbody, tk, tkIdx, t) {
       + (_kapatilir ? '<button onclick="tkUrunSecToggle(' + tkIdx + ',' + urunIdx + ')" title="Bu kalemi kapat — fiyat girilmezse bu tedarikçi için yok sayılır" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:11px;padding:0 2px;">✕</button>' : '')
       + '</div>'
       + (urun.kod ? '<div style="font-size:10px;color:var(--text3);font-family:var(--font-mono);">' + urun.kod + '</div>' : '')
+      + talepUrunAltRozet(urunler, urunIdx)
       + (hasAlt ? '<div style="display:inline-block;background:var(--amber);color:#241a05;font-weight:700;font-size:9px;letter-spacing:0.03em;padding:2px 7px;border-radius:10px;margin-top:4px;" title="Bu tedarikçi istenen ürün yerine ALTERNATİF bir ürün veriyor — fiyat alternatife aittir">↹ ALTERNATİF ÜRÜN</div>' : '')
       + '<div style="display:flex;gap:3px;margin-top:3px;" title="Tedarikçi istenen ürün yerine alternatif bir ürün önerdiyse adını ve kodunu yazın — fiyat alternatife aittir">'
       +   '<input type="text" value="' + _attr(altUrun) + '" placeholder="↹ Alternatif ürün (varsa)" style="flex:1;min-width:0;font-size:10px;padding:2px 5px;" onchange="talepTeklifMuadilGuncelle(' + tkIdx + ',' + urunIdx + ',\'ad\',this.value)">'
@@ -11784,6 +11800,7 @@ function satisHesaplaTablosu(secenek) {
     td0.innerHTML = '<div style="font-weight:500;' + (kalemHaric ? 'text-decoration:line-through;color:var(--text3);' : '') + '">'
       + (u.aciklama||'Ürün '+(uIdx+1)) + '</div>'
       + (u.kod ? '<div style="font-size:10px;color:var(--text3);font-family:var(--font-mono);">' + u.kod + '</div>' : '')
+      + talepUrunAltRozet(urunler, uIdx)
       + (kalemHaric ? '<div style="font-size:10px;color:var(--amber);margin-top:2px;">teklife dahil değil</div>' : '');
 
     // Tedarikçi / Maliyet
@@ -24524,6 +24541,162 @@ function talepUrunOzetGuncelle(t) {
   t.miktar = u.length === 1
     ? `${u[0].adet} ${u[0].birim}`
     : `${u.reduce((s, x) => s + (parseInt(x.adet) || 1), 0)} kalem toplam`;
+}
+
+/* ── TALEBE SONRADAN ÜRÜN SATIRI EKLEME (2026-12-03) ─────────────────────────
+   Tedarikçi bir kaleme birden fazla alternatifle dönebiliyor; talep açılırken kaç kalem
+   girildiyse o kadar satır vardı. Artık talep detayından satır eklenebilir.
+   KURAL: yeni satır HER ZAMAN listenin SONUNA eklenir. Tedarikçi fiyatları
+   (urunFiyatlari 'fiyat_<idx>'), müşteri snapshot'ı (musteriTeklifFiyatlar[i]),
+   altKalemler[i], satisKalemHaric ürün İNDEKSİNE bağlı — araya ekleme/ortadan silme
+   hepsini kaydırırdı. Bu yüzden yalnız SON satır, o da fiyatsız ve sonradan eklenmişse
+   silinebilir. u.alternatifIdx = bu satırın hangi kalemin alternatifi olduğu (bilgi amaçlı
+   rozet; müşteri teklifinde ayrı kalem olarak çıkar, "teklife dahil" seçimi geçerlidir). */
+function _tdEsc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function talepUrunAltRozet(urunler, idx) {
+  const u = urunler && urunler[idx];
+  if (!u || u.alternatifIdx == null || !urunler[u.alternatifIdx]) return '';
+  const ana = urunler[u.alternatifIdx];
+  return '<div style="display:inline-block;background:rgba(245,166,35,0.18);color:var(--amber);font-weight:600;font-size:9px;padding:1px 6px;border-radius:9px;margin-top:3px;" title="' + _tdEsc(ana.aciklama) + '">↹ #' + (u.alternatifIdx + 1) + ' alternatifi</div>';
+}
+
+// Tek ürünlü eski talepte urunler dizisi olmayabilir → t.urun/t.miktar'dan kur
+function talepUrunleriHazirla(t) {
+  if (Array.isArray(t.urunler) && t.urunler.length) return;
+  const m = String(t.miktar || '').trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  t.urunler = [{ aciklama: String(t.urun || '').trim() || 'Ürün', kod: '', adet: m ? m[1] : '1', birim: (m && m[2].trim()) || 'Adet' }];
+}
+
+// Satırın fiyat/teklif izi var mı? (silme yalnız izsiz satırda güvenli)
+function talepUrunSatiriIzliMi(t, idx) {
+  const on = 'fiyat_' + idx;
+  if ((talepTeklifleri[t.no] || []).some(tk => Object.entries(tk.urunFiyatlari || {})
+        .some(([k, v]) => (k === on || k.startsWith(on + '_')) && v !== '' && v != null && v !== 0))) return true;
+  if (t.musteriTeklifFiyatlar && t.musteriTeklifFiyatlar[idx]) return true;
+  if (t.altKalemler && Array.isArray(t.altKalemler[idx]) && t.altKalemler[idx].length) return true;
+  return false;
+}
+
+function tdUrunRender(t) {
+  const el = document.getElementById('td-urun');
+  if (!el || !t) return;
+  const urunler = (Array.isArray(t.urunler) && t.urunler.length) ? t.urunler : null;
+  const kapali = TALEP_KAPALI_DURUMLAR.includes(t.durum);
+  let html;
+  if (urunler && urunler.length > 1) {
+    const son = urunler.length - 1;
+    html = urunler.map((u, i) => {
+      const silinir = !kapali && i === son && u.sonradanEklendi && !talepUrunSatiriIzliMi(t, i);
+      return '<div style="padding:3px 0;font-size:12px;">'
+        + '<span style="color:var(--text3);margin-right:4px;">' + (i + 1) + '.</span>'
+        + '<span style="font-weight:500;">' + _tdEsc(u.aciklama) + '</span>'
+        + (u.kod ? '<span class="mono" style="color:var(--text3);margin-left:6px;font-size:11px;">' + _tdEsc(u.kod) + '</span>' : '')
+        + '<span style="color:var(--text3);margin-left:6px;">' + _tdEsc(u.adet) + ' ' + _tdEsc(u.birim) + '</span>'
+        + (u.alternatifIdx != null && urunler[u.alternatifIdx] ? ' ' + talepUrunAltRozet(urunler, i).replace('display:inline-block', 'display:inline') : '')
+        + (silinir ? '<button onclick="talepSonUrunSatiriSil()" title="Sonradan eklenen bu satırı kaldır (fiyat girilmediği için güvenli)" style="background:none;border:none;cursor:pointer;color:var(--red);font-size:11px;margin-left:4px;">✕</button>' : '')
+        + '</div>';
+    }).join('');
+  } else {
+    html = _tdEsc(t.urun);
+  }
+  if (!kapali) html += '<button class="btn btn-sm" onclick="talepUrunSatiriEkleAc()" style="margin-top:6px;font-size:11px;padding:2px 10px;" title="Tedarikçi alternatif ürün önerdiyse veya müşteri yeni kalem istediyse talebe satır ekleyin">+ Ürün satırı ekle</button>';
+  el.innerHTML = html;
+}
+
+function talepUrunSatiriEkleAc() {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t) return;
+  const urunler = (Array.isArray(t.urunler) && t.urunler.length) ? t.urunler : [{ aciklama: t.urun }];
+  const sel = document.getElementById('tue-alternatif');
+  if (sel) sel.innerHTML = '<option value="">— Yeni bağımsız kalem —</option>'
+    + urunler.map((u, i) => '<option value="' + i + '">#' + (i + 1) + ' ' + _tdEsc(String(u.aciklama || '').slice(0, 60)) + ' — alternatifi</option>').join('');
+  ['tue-aciklama', 'tue-kod'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  const a = document.getElementById('tue-adet');  if (a) a.value = '1';
+  const b = document.getElementById('tue-birim'); if (b) b.value = 'Adet';
+  const h = document.getElementById('tue-hata');  if (h) h.style.display = 'none';
+  openModal('talepUrunEkle');
+  setTimeout(() => document.getElementById('tue-aciklama')?.focus(), 50);
+}
+
+// Alternatif seçilince ana kalemin adedi/birimi ön-dolsun
+function talepUrunEkleAltDegisti() {
+  const t = TALEPLER[aktifTalepIdx];
+  const v = document.getElementById('tue-alternatif')?.value;
+  if (!t || v === '' || v == null) return;
+  const ana = (t.urunler || [])[parseInt(v, 10)];
+  if (!ana) return;
+  const a = document.getElementById('tue-adet');  if (a && ana.adet)  a.value = ana.adet;
+  const b = document.getElementById('tue-birim'); if (b && ana.birim) b.value = ana.birim;
+}
+
+function talepUrunSatiriEkleKaydet() {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t) return;
+  const hata = document.getElementById('tue-hata');
+  const aciklama = (document.getElementById('tue-aciklama')?.value || '').trim();
+  const kod      = (document.getElementById('tue-kod')?.value || '').trim();
+  const adet     = (document.getElementById('tue-adet')?.value || '').trim() || '1';
+  const birim    = (document.getElementById('tue-birim')?.value || '').trim() || 'Adet';
+  const altV     = document.getElementById('tue-alternatif')?.value;
+  if (!aciklama) { if (hata) { hata.textContent = 'Ürün açıklaması zorunludur.'; hata.style.display = 'block'; } return; }
+
+  talepUrunleriHazirla(t);
+  const oncekiSayi = t.urunler.length;
+  // Tek ürünlü talepte maliyet tedarikçi satırının birimFiyat'ından okunabiliyor
+  // (fiyat_0 yazılmamış olabilir). İkinci kalem gelince o yedek yol kapanır
+  // (urunler.length===1 koşulları) → mevcut fiyat kaybolmasın diye fiyat_0'a taşı.
+  if (oncekiSayi === 1) {
+    (talepTeklifleri[t.no] || []).forEach(tk => {
+      if (!tk) return;
+      tk.urunFiyatlari = tk.urunFiyatlari || {};
+      if (!(parseFloat(tk.urunFiyatlari.fiyat_0) > 0) && tk.birimFiyat > 0) tk.urunFiyatlari.fiyat_0 = tk.birimFiyat;
+    });
+  }
+  const yeni = { aciklama, kod, adet, birim, sonradanEklendi: true };
+  if (altV !== '' && altV != null && t.urunler[parseInt(altV, 10)]) yeni.alternatifIdx = parseInt(altV, 10);
+  t.urunler.push(yeni);   // SONA — indeks kaymasın (bkz. blok başı)
+  talepUrunOzetGuncelle(t);
+  t.not = (t.not ? t.not + '\n' : '') + '➕ ' + new Date().toLocaleDateString('tr-TR') + ' ürün satırı eklendi'
+    + (aktifKullanici?.ad ? ' (' + aktifKullanici.ad + ')' : '') + ': ' + aciklama + (kod ? ' [' + kod + ']' : '')
+    + (yeni.alternatifIdx != null ? ' — #' + (yeni.alternatifIdx + 1) + ' alternatifi' : '');
+  const onayDustu = fiyatOnayiniGecersizKil(t);   // teklif içeriği değişti → onay yeniden
+  closeModal('talepUrunEkle');
+  veriKaydet();
+  _talepUrunDegisimTazele(t);
+  showToast('➕ Satır eklendi (#' + t.urunler.length + '). Tedarikçi satırında bu kaleme fiyat girebilirsiniz.'
+    + (onayDustu ? ' Fiyat onayı yeniden gerekecek.' : ''));
+}
+
+function talepSonUrunSatiriSil() {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t || !Array.isArray(t.urunler) || t.urunler.length < 2) return;
+  const i = t.urunler.length - 1, u = t.urunler[i];
+  if (!u.sonradanEklendi || talepUrunSatiriIzliMi(t, i)) { showToast('⚠ Bu satırın fiyatı/teklifi var — kaldırılamaz.'); return; }
+  if (!confirm('"' + u.aciklama + '" satırı talepten kaldırılsın mı?')) return;
+  t.urunler.pop();
+  if (Array.isArray(t.satisKalemHaric)) t.satisKalemHaric = t.satisKalemHaric.filter(x => x !== i);
+  (talepTeklifleri[t.no] || []).forEach(tk => {   // boş kalmış anahtar artıkları
+    if (!tk || !tk.urunFiyatlari) return;
+    Object.keys(tk.urunFiyatlari).forEach(k => { if (k === 'fiyat_' + i || k.startsWith('fiyat_' + i + '_')) delete tk.urunFiyatlari[k]; });
+  });
+  talepUrunOzetGuncelle(t);
+  if (t.urunler.length === 1) { t.urun = t.urunler[0].aciklama + (t.urunler[0].kod ? ' (' + t.urunler[0].kod + ')' : ''); t.miktar = t.urunler[0].adet + ' ' + t.urunler[0].birim; }
+  veriKaydet();
+  _talepUrunDegisimTazele(t);
+  showToast('Satır kaldırıldı.');
+}
+
+function _talepUrunDegisimTazele(t) {
+  const bas = document.getElementById('td-baslik');
+  if (bas) bas.innerHTML = `${talepNoEtiket(t)} — ${String(t.urun||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}`;
+  const alt = document.getElementById('td-alt');
+  if (alt) alt.textContent = `${t.musteri} · ${t.miktar||''} · Oluşturma: ${talepTarihFmt(t.tarih)}`;
+  const mk = document.getElementById('td-miktar'); if (mk) mk.textContent = t.miktar || '—';
+  tdUrunRender(t);
+  try { renderTalepTeklifleri(); } catch (_) {}
+  try { satisTablosunuTazele(); } catch (_) {}
+  if (typeof renderTalepler === 'function') try { renderTalepler(); } catch (_) {}
 }
 
 // Revizyon mailinden çıkan ürünleri mevcut talebin listesine BİRLEŞTİR (kullanıcı kararı 2026-07-27):
