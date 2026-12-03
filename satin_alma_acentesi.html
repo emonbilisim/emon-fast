@@ -1245,6 +1245,10 @@
         <input type="checkbox" id="teklif-alttoplam-cb" checked onchange="teklifAltToplamDegisti(this.checked)" style="accent-color:var(--accent);">
         🧮 Müşteri teklifinde alt toplamı göster <span style="opacity:0.7;">(varsayılan açık)</span>
       </label>
+      <div style="margin:0 0 12px;">
+        <label for="teklif-notu" style="display:block;font-size:12px;color:var(--text3);margin-bottom:4px;">📝 Teklif notu <span style="opacity:0.7;">(müşteriye giden teklif mailinde ve PDF'te görünür — boşsa çıkmaz)</span></label>
+        <textarea id="teklif-notu" rows="3" maxlength="600" placeholder="Teklifle ilgili müşteriye iletmek istediğiniz notlar" oninput="teklifNotuDegisti(this.value)" style="width:100%;font-size:13px;resize:vertical;"></textarea>
+      </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;" id="satis-aksiyonlar">
         <!-- Admin butonları -->
@@ -8179,6 +8183,28 @@ function pdfKuruGosterMi() {
    için PDF'i Teklifler listesinden indirirken, hatırlatma mailinde ve başka cihazda da aynı
    seçim geçerli. Satır toplamları (adet × birim) her durumda kalır. */
 function teklifAltToplamGoster(t) { return !(t && t.altToplamGizle); }
+
+/* Teklif notu (2026-12-03): müşteriye giden teklifle ilgili serbest not. Talepte t.teklifNotu
+   olarak saklanır; teklif maili, PDF ("Notlar" satırı) ve hatırlatma mailinde gösterilir.
+   İç kullanımdaki t.not'tan AYRIDIR (o müşteriye gitmez, sistem kayıt düşer). */
+function teklifNotu(t) { return String((t && t.teklifNotu) || '').trim(); }
+function teklifNotuHtml(t) {
+  const n = teklifNotu(t);
+  if (!n) return '';
+  const e = n.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+  return '<table style="border-collapse:collapse;width:100%;font-size:13px;color:#212121;margin:4px 0 8px;">'
+    + '<tr><td style="padding:10px 14px;background:#f1f8ff;border-left:4px solid #1565C0;line-height:1.6;">'
+    + '<b>Notlar:</b><br>' + e + '</td></tr></table>';
+}
+let _teklifNotuTimer = null;
+function teklifNotuDegisti(deger) {
+  const t = TALEPLER[aktifTalepIdx];
+  if (!t) return;
+  const v = String(deger || '').trim();
+  if (v) t.teklifNotu = String(deger).replace(/\s+$/, ''); else delete t.teklifNotu;
+  clearTimeout(_teklifNotuTimer);
+  _teklifNotuTimer = setTimeout(veriKaydet, 800);   // her tuşta değil, yazma durunca kaydet
+}
 function teklifAltToplamDegisti(goster) {
   const t = TALEPLER[aktifTalepIdx];
   if (!t) return;
@@ -9261,6 +9287,7 @@ function talepDetayAc(idx) {
   talepSorumluSaticiGoster(t); // Sorumlu satıcı satırı (admin → atama dropdown'ı)
   tdUrunRender(t);   // Ürün listesi (+ sonradan ürün satırı ekleme)
   { const cb = document.getElementById('teklif-alttoplam-cb'); if (cb) cb.checked = teklifAltToplamGoster(t); }
+  { const tn = document.getElementById('teklif-notu'); if (tn) tn.value = t.teklifNotu || ''; }
   document.getElementById('td-miktar').textContent = t.miktar||'—';
   document.getElementById('td-termin').textContent = t.termin ? tarihFmt(new Date(t.termin)) : '—';
   // Standart "2-3 iş günü" ön-dolu gelsin; kullanıcı metni değiştirebilir.
@@ -13341,6 +13368,8 @@ async function teklifMailGonderEt() {
       : '')
   + '</tbody></table>'
 
+  + teklifNotuHtml(t)
+
   // TCMB + lojistik notu — her zaman göster
   + '<table style="border-collapse:collapse;width:100%;font-size:12px;color:#555;margin-top:4px;">'
   + '<tr><td style="padding:10px 14px;background:#fff8e1;border-left:4px solid #f9a825;line-height:1.9;">'
@@ -17291,23 +17320,33 @@ async function _pdfCiz(doc, t, urunSatirlari, toplamTutar, toplamPara) {
     ['Ödeme Şartları',         odemeSartiOzeti(m) || 'Yazılı sipariş üzerine belirlenir'],
     ['Teslimat Süresi',        (t.teslimSuresi && t.teslimSuresi.trim()) ? t.teslimSuresi.trim() : '2-3 iş günü'],
     ['Teslimat Şartları',      'ELDEN TESLİM/KARGO Türkiye içindeki her türlü lojistik masraf firmamıza aittir.'],
-    ['Notlar',                 ''],
+    ['Notlar',                 teklifNotu(t)],
   ];
-  const KH=5.2; Y+=3;
+  const KH=5.2, NOT_LH=3; Y+=3;
+  let ky=Y;
   kosullar.forEach(([k,v],i)=>{
-    const ky=Y+i*KH;
-    if(i%2===0) fr(LM,ky,CW,KH,LGRI);
-    doc.setDrawColor(...SGRI); doc.setLineWidth(0.2); doc.rect(LM,ky,CW,KH,'S');
+    sf(KOYU,6.5,'normal');
+    // Notlar çok satırlı olabilir (teklif notu) — en fazla 6 satır, satır yüksekliği büyür
+    const cok = (k==='Notlar' && v);
+    const satirlar = cok ? doc.splitTextToSize(String(v),CW-52).slice(0,6) : null;
+    const rh = cok ? Math.max(KH, 2.2+satirlar.length*NOT_LH) : KH;
+    if(i%2===0) fr(LM,ky,CW,rh,LGRI);
+    doc.setDrawColor(...SGRI); doc.setLineWidth(0.2); doc.rect(LM,ky,CW,rh,'S');
     sf(DMAVI,6.5,'bold'); doc.text(k,LM+2,ky+3.5);
     sf(KOYU,6.5,'normal');
-    let vt=String(v); while(doc.getTextWidth(vt)>CW-52&&vt.length>1) vt=vt.slice(0,-1);
-    if(String(v)!==vt) vt=vt.slice(0,-1)+'..';
-    doc.text(vt,LM+48,ky+3.5);
+    if (cok) {
+      satirlar.forEach((ln2,j)=>doc.text(ln2,LM+48,ky+3.5+j*NOT_LH));
+    } else {
+      let vt=String(v); while(doc.getTextWidth(vt)>CW-52&&vt.length>1) vt=vt.slice(0,-1);
+      if(String(v)!==vt) vt=vt.slice(0,-1)+'..';
+      doc.text(vt,LM+48,ky+3.5);
+    }
+    ky+=rh;
   });
 
   // Garanti notu footer bandinin (H-16) en az 5mm ustunde kalsin — uzun
   // tablolarda/alternatif blokta footer ile cakismasini onler, gorunur kalir.
-  const lastKy=Math.min(Y+kosullar.length*KH+4, H-16-5);
+  const lastKy=Math.min(ky+4, H-16-5);
   sf([130,130,130],6,'normal');
   doc.text('Firmamızın satışını yaptığı bütün ürünler ORİJİNAL ve RESMİ DİSTRİBÜTÖR GARANTİSİ altındadır.',LM,lastKy);
 
@@ -18088,6 +18127,7 @@ async function teklifHatirlatMailiGonder(t, toMail, ccList) {
     + (t.musteriNo ? ' &nbsp;|&nbsp; Musteri Talep No: <strong>' + t.musteriNo + '</strong>' : '')
     + ' &nbsp;|&nbsp; Gecerlilik: <strong>' + gecerlilik + '</strong></p>'
     + urunTabloHtml
+    + teklifNotuHtml(t)
     + '<table style="border-collapse:collapse;width:100%;font-size:12px;color:#555;margin-top:4px;">'
     + '<tr><td style="padding:10px 14px;background:#fff8e1;border-left:4px solid #f9a825;line-height:1.9;">'
     + '<b>Odeme Sartlari:</b> ' + odemeSartiOzeti(m) + '<br>'
